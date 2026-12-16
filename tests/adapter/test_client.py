@@ -1,4 +1,4 @@
-"""AnthropicClient: thin transport, checked against the fake API."""
+"""AnthropicAdapter: thin transport, checked against the fake API."""
 import asyncio
 
 import pytest

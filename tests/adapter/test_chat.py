@@ -88,8 +88,8 @@ def test_clear_resets_history(chat, fake_api, user_message):
 
 def test_two_chats_on_one_client_are_isolated(client, fake_api, user_message, fake_response):
     """Two Chat objects, different system prompts, interleaved turns -> no history or prompt leaks."""
-    first_chat = Chat(client=client, system_prompt='system 1')
-    second_chat = Chat(client=client, system_prompt='system 2')
+    first_chat = Chat(adapter=client, system_prompt='system 1')
+    second_chat = Chat(adapter=client, system_prompt='system 2')
 
     asyncio.run(first_chat.chat(user_message('one')))
     asyncio.run(second_chat.chat(user_message('two')))

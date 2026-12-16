@@ -5,7 +5,7 @@ from adapter.config import SYSTEM_PROMPT
 from adapter.meta import SupportedModels
 
 
-class AnthropicClient:
+class AnthropicAdapter:
     def __init__(
             self,
             model: SupportedModels,

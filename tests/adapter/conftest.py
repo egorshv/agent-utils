@@ -5,7 +5,7 @@ import pytest
 from anthropic.types import UserMessageParam, AssistantMessageParam
 
 from adapter.chat import Chat
-from adapter.client import AnthropicClient
+from adapter.adapter import AnthropicAdapter
 from adapter.meta import SupportedModels
 
 
@@ -67,13 +67,13 @@ def fake_api() -> FakeAsyncAnthropic:
 
 
 @pytest.fixture
-def client(fake_api: FakeAsyncAnthropic) -> AnthropicClient:
-    return AnthropicClient(model=SupportedModels.HAIKU, max_tokens=1024, client=fake_api)
+def client(fake_api: FakeAsyncAnthropic) -> AnthropicAdapter:
+    return AnthropicAdapter(model=SupportedModels.HAIKU, max_tokens=1024, client=fake_api)
 
 @pytest.fixture
 def system_prompt() -> str:
     return'test prompt'
 
 @pytest.fixture
-def chat(client: AnthropicClient, system_prompt: str) -> Chat:
-    return Chat(client=client, system_prompt=system_prompt)
+def chat(client: AnthropicAdapter, system_prompt: str) -> Chat:
+    return Chat(adapter=client, system_prompt=system_prompt)
