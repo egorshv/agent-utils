@@ -1,3 +1,4 @@
+import contextlib
 from types import SimpleNamespace
 from typing import Callable
 
@@ -21,12 +22,14 @@ class FakeMessages:
     `script` — what the next calls return, in order: a response is returned,
     an exception is raised (simulates an API error). Empty script -> "answer N",
     where N is the call number.
+    `stream_events` — what `stream(...)` yields, in order.
     """
 
     def __init__(self):
         self.calls: list[list] = []
         self.kwargs: list[dict] = []
         self.script: list[SimpleNamespace | Exception] = []
+        self.stream_events: list = []
 
     async def create(self, **kwargs):
         self.calls.append(kwargs['messages'].copy())
@@ -38,6 +41,24 @@ class FakeMessages:
                 raise outcome
             return outcome
         return make_response(f'answer {len(self.calls)}')
+
+    @contextlib.asynccontextmanager
+    async def stream(self, **kwargs):
+        """Same recording as `create`; yields `stream_events` one by one."""
+        self.calls.append(kwargs['messages'].copy())
+        self.kwargs.append({k: v for k, v in kwargs.items() if k != 'messages'})
+        yield FakeStream(self.stream_events)
+
+
+class FakeStream:
+    """Stands in for `AsyncMessageStream`: only `async for` is used."""
+
+    def __init__(self, events: list):
+        self._events = events
+
+    async def __aiter__(self):
+        for event in self._events:
+            yield event
 
 
 class FakeAsyncAnthropic:

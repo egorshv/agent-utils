@@ -1,4 +1,7 @@
+from typing import AsyncIterator
+
 from anthropic import AsyncAnthropic
+from anthropic.lib.streaming import MessageStreamEvent
 from anthropic.types import MessageParam, Message
 
 from adapter.config import SYSTEM_PROMPT
@@ -17,12 +20,34 @@ class AnthropicAdapter:
         self._client = client or AsyncAnthropic()
 
     async def make_turn(self, messages: list[MessageParam], system_prompt: str = SYSTEM_PROMPT) -> Message:
-        if len(messages) == 0:
-            raise ValueError('Invalid messages')
+        self._validate_messages(messages)
+        return await self._call(system=system_prompt, messages=messages)
 
+    def make_turn_with_streaming(
+            self,
+            messages: list[MessageParam],
+            system_prompt: str = SYSTEM_PROMPT
+    ) -> AsyncIterator[MessageStreamEvent]:
+        self._validate_messages(messages)
+        return self._stream(system=system_prompt, messages=messages)
+
+    async def _call(self, **kwargs) -> Message:
         return await self._client.messages.create(
-            system=system_prompt,
             model=self._model,
             max_tokens=self._max_tokens,
-            messages=messages,
+            **kwargs
         )
+
+    async def _stream(self, **kwargs) -> AsyncIterator[MessageStreamEvent]:
+        async with self._client.messages.stream(
+                model=self._model,
+                max_tokens=self._max_tokens,
+                **kwargs
+        ) as stream:
+            async for event in stream:
+                yield event
+
+    @staticmethod
+    def _validate_messages(messages: list[MessageParam]) -> None:
+        if not messages:
+            raise ValueError('Invalid messages')
