@@ -2,10 +2,12 @@ from types import SimpleNamespace
 from typing import Callable
 
 import pytest
+from anthropic.types import TextBlock
 from pydantic import BaseModel
 
 from adapter.adapter import AnthropicAdapter
 from prompt_eval.services.dataset_creator import DatasetCreator
+from prompt_eval.services.entrypoint import PromptEvaluationEntrypoint
 from prompt_eval.dto.eval_cases import EvalCaseDTO, EvalCasesDTO
 from prompt_eval.dto.grade_results import ModelScoringDTO
 from prompt_eval.dto.run_results import RunResultDTO
@@ -32,8 +34,8 @@ def evaluating_prompt() -> str:
 
 
 @pytest.fixture
-def dataset_creator(client: AnthropicAdapter, evaluating_prompt: str) -> DatasetCreator:
-    return DatasetCreator(evaluating_prompt=evaluating_prompt, adapter=client)
+def dataset_creator(client: AnthropicAdapter) -> DatasetCreator:
+    return DatasetCreator(adapter=client)
 
 
 @pytest.fixture
@@ -54,3 +56,15 @@ def scoring() -> Callable[[float], ModelScoringDTO]:
 @pytest.fixture
 def grader(client: AnthropicAdapter) -> PromptResultsModelGrader:
     return PromptResultsModelGrader(adapter=client)
+
+
+@pytest.fixture
+def fake_text_response() -> Callable[[str], SimpleNamespace]:
+    """Factory: `make_turn` answer; entrypoint reads `.content[i].type/.text`, so blocks are real `TextBlock`s."""
+    return lambda text: SimpleNamespace(content=[TextBlock(type='text', text=text)])
+
+
+@pytest.fixture
+def entrypoint(client: AnthropicAdapter, dataset_creator: DatasetCreator,
+               grader: PromptResultsModelGrader) -> PromptEvaluationEntrypoint:
+    return PromptEvaluationEntrypoint(adapter=client, dataset_creator=dataset_creator, grader=grader)
