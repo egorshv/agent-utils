@@ -1,0 +1,2 @@
+class StructuredOutputError(Exception):
+    pass
