@@ -1,7 +1,7 @@
 from anthropic.types import MessageParam, Message, AssistantMessageParam, UserMessageParam
 
 from adapter.adapter import AnthropicAdapter
-from adapter.config import SYSTEM_PROMPT
+from config import SYSTEM_PROMPT
 
 
 class Chat:

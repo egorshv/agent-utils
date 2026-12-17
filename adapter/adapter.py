@@ -5,8 +5,8 @@ from anthropic.lib.streaming import MessageStreamEvent
 from anthropic.types import MessageParam, Message, ParsedMessage
 from pydantic import BaseModel, ValidationError
 
-from adapter.config import SYSTEM_PROMPT
-from adapter.errors import StructuredOutputError
+from config import SYSTEM_PROMPT
+from errors import StructuredOutputError
 from adapter.meta import SupportedModels
 
 

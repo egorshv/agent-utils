@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from adapter.chat import Chat
+from chat.chat import Chat
 
 
 def test_first_turn_sends_only_user_message(chat, fake_api, user_message):

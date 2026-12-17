@@ -5,7 +5,7 @@ from typing import Callable
 import pytest
 from anthropic.types import UserMessageParam, AssistantMessageParam
 
-from adapter.chat import Chat
+from chat.chat import Chat
 from adapter.adapter import AnthropicAdapter
 from adapter.meta import SupportedModels
 
