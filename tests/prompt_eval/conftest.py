@@ -2,10 +2,14 @@ from types import SimpleNamespace
 from typing import Callable
 
 import pytest
+from pydantic import BaseModel
 
 from adapter.adapter import AnthropicAdapter
 from prompt_eval.dataset_creator import DatasetCreator
 from prompt_eval.dto.eval_cases import EvalCaseDTO, EvalCasesDTO
+from prompt_eval.dto.grade_results import ModelScoringDTO
+from prompt_eval.dto.run_results import RunResultDTO
+from prompt_eval.grader import PromptResultsModelGrader
 
 
 @pytest.fixture
@@ -17,8 +21,8 @@ def eval_cases() -> Callable[[int], EvalCasesDTO]:
 
 
 @pytest.fixture
-def fake_parsed_response() -> Callable[[EvalCasesDTO], SimpleNamespace]:
-    """Factory: item for `fake_api.messages.script`; DatasetCreator reads only `.parsed_output`."""
+def fake_parsed_response() -> Callable[[BaseModel | None], SimpleNamespace]:
+    """Factory: item for `fake_api.messages.script`; prompt_eval reads only `.parsed_output`."""
     return lambda parsed: SimpleNamespace(parsed_output=parsed)
 
 
@@ -30,3 +34,23 @@ def evaluating_prompt() -> str:
 @pytest.fixture
 def dataset_creator(client: AnthropicAdapter, evaluating_prompt: str) -> DatasetCreator:
     return DatasetCreator(evaluating_prompt=evaluating_prompt, adapter=client)
+
+
+@pytest.fixture
+def run_result() -> Callable[[str], RunResultDTO]:
+    """Factory: `run_result('t')` -> run of case 't' with output 'output for t'."""
+    return lambda task: RunResultDTO(
+        eval_case=EvalCaseDTO(task=task, solution_criteria=[f'{task} criteria 1', f'{task} criteria 2']),
+        model_output=f'output for {task}',
+    )
+
+
+@pytest.fixture
+def scoring() -> Callable[[float], ModelScoringDTO]:
+    """Factory: `scoring(7)` -> grader model answer with that score."""
+    return lambda score: ModelScoringDTO(reasoning='reasoning', score=score)
+
+
+@pytest.fixture
+def grader(client: AnthropicAdapter) -> PromptResultsModelGrader:
+    return PromptResultsModelGrader(adapter=client)
