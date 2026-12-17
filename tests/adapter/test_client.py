@@ -2,8 +2,10 @@
 import asyncio
 
 import pytest
+from pydantic import BaseModel
 
 from adapter.meta import SupportedModels
+from errors import StructuredOutputError
 
 
 def test_make_turn_passes_request_params(client, fake_api, user_message):
@@ -50,3 +52,49 @@ def test_streaming_rejects_empty_messages_at_call(client, fake_api):
         client.make_turn_with_streaming(messages=[])
 
     assert fake_api.messages.calls == []
+
+
+class Answer(BaseModel):
+    value: int
+
+
+def test_parse_passes_request_params(client, fake_api, user_message, fake_response):
+    """Goes through `messages.parse` with model, max_tokens, system and the schema; returns its result."""
+    messages = [user_message('hi')]
+    response = fake_response('{"value": 1}')
+    fake_api.messages.script = [response]
+
+    result = asyncio.run(client.parse(messages=messages, output_format=Answer, system_prompt='sys'))
+
+    assert result is response
+    assert fake_api.messages.parse_calls == 1
+    assert fake_api.messages.calls == [messages]
+    assert fake_api.messages.kwargs == [
+        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys', 'output_format': Answer},
+    ]
+
+
+def test_parse_rejects_empty_messages(client, fake_api):
+    """[] -> ValueError, and the API is never called."""
+    with pytest.raises(ValueError):
+        asyncio.run(client.parse(messages=[], output_format=Answer))
+
+    assert fake_api.messages.calls == []
+
+
+def test_parse_wraps_validation_error(client, fake_api, user_message, validation_error):
+    """Output that doesn't match the schema -> StructuredOutputError, cause preserved."""
+    fake_api.messages.script = [validation_error]
+
+    with pytest.raises(StructuredOutputError) as exc_info:
+        asyncio.run(client.parse(messages=[user_message('hi')], output_format=Answer))
+
+    assert exc_info.value.__cause__ is validation_error
+
+
+def test_parse_lets_other_errors_through(client, fake_api, user_message):
+    """Non-validation errors (e.g. API errors) are not hidden behind StructuredOutputError."""
+    fake_api.messages.script = [RuntimeError('api down')]
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(client.parse(messages=[user_message('hi')], output_format=Answer))
