@@ -5,11 +5,11 @@ import pytest
 from pydantic import BaseModel
 
 from adapter.adapter import AnthropicAdapter
-from prompt_eval.dataset_creator import DatasetCreator
+from prompt_eval.services.dataset_creator import DatasetCreator
 from prompt_eval.dto.eval_cases import EvalCaseDTO, EvalCasesDTO
 from prompt_eval.dto.grade_results import ModelScoringDTO
 from prompt_eval.dto.run_results import RunResultDTO
-from prompt_eval.grader import PromptResultsModelGrader
+from prompt_eval.services.grader import PromptResultsModelGrader
 
 
 @pytest.fixture
