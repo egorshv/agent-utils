@@ -4,6 +4,8 @@ import asyncio
 import pytest
 from pydantic import BaseModel
 
+from anthropic import omit
+
 from adapter.meta import SupportedModels
 from errors import StructuredOutputError
 
@@ -16,7 +18,7 @@ def test_make_turn_passes_request_params(client, fake_api, user_message):
 
     assert fake_api.messages.calls == [messages]
     assert fake_api.messages.kwargs == [
-        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys'},
+        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys', 'tools': omit},
     ]
 
 
@@ -42,8 +44,16 @@ def test_streaming_yields_events_in_order_and_passes_params(client, fake_api, us
     assert events == ['e1', 'e2', 'e3']
     assert fake_api.messages.calls == [messages]
     assert fake_api.messages.kwargs == [
-        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys'},
+        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys', 'tools': omit},
     ]
+
+
+def test_omitted_system_and_tools_are_not_sent_as_null(client, fake_api, user_message):
+    """No system prompt / no tools -> SDK's `omit` sentinel, not None or []."""
+    asyncio.run(client.make_turn(messages=[user_message('hi')], tools=[]))
+
+    assert fake_api.messages.kwargs[0]['system'] is omit
+    assert fake_api.messages.kwargs[0]['tools'] is omit
 
 
 def test_streaming_rejects_empty_messages_at_call(client, fake_api):
@@ -70,7 +80,7 @@ def test_parse_passes_request_params(client, fake_api, user_message, fake_respon
     assert fake_api.messages.parse_calls == 1
     assert fake_api.messages.calls == [messages]
     assert fake_api.messages.kwargs == [
-        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys', 'output_format': Answer},
+        {'model': SupportedModels.HAIKU, 'max_tokens': 1024, 'system': 'sys', 'tools': omit, 'output_format': Answer},
     ]
 
 

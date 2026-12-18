@@ -1,11 +1,10 @@
 from typing import AsyncIterator
 
-from anthropic import AsyncAnthropic
+from anthropic import AsyncAnthropic, omit
 from anthropic.lib.streaming import MessageStreamEvent
-from anthropic.types import MessageParam, Message, ParsedMessage
+from anthropic.types import MessageParam, Message, ParsedMessage, ToolUnionParam
 from pydantic import BaseModel, ValidationError
 
-from config import SYSTEM_PROMPT
 from errors import StructuredOutputError
 from adapter.meta import SupportedModels
 
@@ -25,25 +24,48 @@ class AnthropicAdapter:
             self,
             messages: list[MessageParam],
             output_format: type[BaseModel],
-            system_prompt: str = SYSTEM_PROMPT,
+            system_prompt: str | None = None,
+            tools: list[ToolUnionParam] | None = None,
     ) -> ParsedMessage:
         self._validate_messages(messages)
+        params = dict(
+            messages=messages,
+            output_format=output_format,
+            system=system_prompt or omit,
+            tools=tools or omit,
+        )
         try:
-            return await self._parse(messages=messages, output_format=output_format, system=system_prompt)
+            return await self._parse(**params)
         except ValidationError as e:
             raise StructuredOutputError() from e
 
-    async def make_turn(self, messages: list[MessageParam], system_prompt: str = SYSTEM_PROMPT) -> Message:
+    async def make_turn(
+            self,
+            messages: list[MessageParam],
+            system_prompt: str | None = None,
+            tools: list[ToolUnionParam] | None = None,
+    ) -> Message:
+        params = dict(
+            messages=messages,
+            system=system_prompt or omit,
+            tools=tools or omit,
+        )
         self._validate_messages(messages)
-        return await self._call(system=system_prompt, messages=messages)
+        return await self._call(**params)
 
     def make_turn_with_streaming(
             self,
             messages: list[MessageParam],
-            system_prompt: str = SYSTEM_PROMPT
+            system_prompt: str | None = None,
+            tools: list[ToolUnionParam] | None = None,
     ) -> AsyncIterator[MessageStreamEvent]:
+        params = dict(
+            messages=messages,
+            system=system_prompt or omit,
+            tools=tools or omit,
+        )
         self._validate_messages(messages)
-        return self._stream(system=system_prompt, messages=messages)
+        return self._stream(**params)
 
     async def _call(self, **kwargs) -> Message:
         return await self._client.messages.create(
