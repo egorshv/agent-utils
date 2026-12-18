@@ -11,35 +11,25 @@ import pytest
 from chat.chat import Chat
 
 
-def test_first_turn_sends_only_user_message(chat, fake_api, user_message):
-    """One call; it carries exactly the user message."""
+def test_first_turn_sends_initial_messages(chat, fake_api, user_message):
+    """One call; it carries exactly the messages the chat was initialised with."""
     msg = user_message('test')
-    asyncio.run(chat.chat(msg))
+    chat.init_messages([msg])
+    asyncio.run(chat.chat(tools=[]))
 
-    assert len(fake_api.messages.calls) == 1
-    assert len(fake_api.messages.calls[0]) == 1
-    assert fake_api.messages.calls[0][0] == msg
+    assert fake_api.messages.calls == [[msg]]
 
 
 def test_third_turn_sends_full_history_in_order(chat, fake_api, user_message):
     """After 3 turns: call sizes are 1, 3, 5; roles on the 3rd call are u, a, u, a, u."""
-    [asyncio.run(chat.chat(user_message(msg))) for msg in ('one', 'two', 'three')]
-    assert len(fake_api.messages.calls) == 3
+    for text in ('one', 'two', 'three'):
+        chat.add_user_message(user_message(text))
+        asyncio.run(chat.chat(tools=[]))
 
-    assert len(fake_api.messages.calls[0]) == 1
-    assert len(fake_api.messages.calls[1]) == 3
-    assert len(fake_api.messages.calls[2]) == 5
-
+    assert [len(call) for call in fake_api.messages.calls] == [1, 3, 5]
     last_order = [msg['role'][0] for msg in fake_api.messages.calls[2]]
     assert last_order == ['u', 'a', 'u', 'a', 'u'], last_order
     assert [msg['content'] for msg in fake_api.messages.calls[2] if msg['role'] == 'user'] == ['one', 'two', 'three']
-
-
-def test_chat_raise_on_invalid_role(chat, fake_api, assistant_message):
-    with pytest.raises(ValueError):
-        asyncio.run(chat.chat(assistant_message('test')))
-
-    assert len(fake_api.messages.calls) == 0
 
 
 def test_previous_answer_is_resent_as_assistant(chat, fake_api, user_message, fake_response):
@@ -47,8 +37,10 @@ def test_previous_answer_is_resent_as_assistant(chat, fake_api, user_message, fa
     response = fake_response('hello')
     fake_api.messages.script = [response]
 
-    asyncio.run(chat.chat(user_message('one')))
-    asyncio.run(chat.chat(user_message('two')))
+    chat.add_user_message(user_message('one'))
+    asyncio.run(chat.chat(tools=[]))
+    chat.add_user_message(user_message('two'))
+    asyncio.run(chat.chat(tools=[]))
 
     assistant = fake_api.messages.calls[1][1]
     assert assistant['role'] == 'assistant'
@@ -57,33 +49,56 @@ def test_previous_answer_is_resent_as_assistant(chat, fake_api, user_message, fa
 
 def test_system_prompt_is_sent(chat, fake_api, user_message, system_prompt):
     """`system` kwarg equals the prompt the Chat was created with."""
-    msg = user_message('test')
-    asyncio.run(chat.chat(msg))
+    chat.init_messages([user_message('test')])
+    asyncio.run(chat.chat(tools=[]))
 
     assert fake_api.messages.kwargs[0]['system'] == system_prompt
 
 
 def test_failed_turn_does_not_change_history(chat, fake_api, user_message, fake_response):
-    """Turn 1 ok, turn 2 raises, turn 3 ok -> turn 3 sends 3 messages, not 5."""
-    fake_api.messages.script = [fake_response('ok'), RuntimeError('boom')]
+    """A failed call adds no assistant message: the retry sends the same history."""
+    fake_api.messages.script = [RuntimeError('boom')]
+    chat.init_messages([user_message('one')])
 
-    asyncio.run(chat.chat(user_message('one')))
     with pytest.raises(RuntimeError):
-        asyncio.run(chat.chat(user_message('lost')))
-    asyncio.run(chat.chat(user_message('three')))
+        asyncio.run(chat.chat(tools=[]))
+    asyncio.run(chat.chat(tools=[]))
 
-    last_call = fake_api.messages.calls[-1]
-    assert len(last_call) == 3
-    assert [m['content'] for m in last_call if m['role'] == 'user'] == ['one', 'three']
+    assert fake_api.messages.calls == [[user_message('one')], [user_message('one')]]
 
 
 def test_clear_resets_history(chat, fake_api, user_message):
-    """2 turns, clear(), 1 turn -> last call has 1 message."""
-    msg = user_message('test')
-    [asyncio.run(chat.chat(msg)) for _ in range(2)]
-    chat.clear()
-    asyncio.run(chat.chat(msg))
+    """2 turns, clear_messages(), 1 turn -> last call has 1 message."""
+    for _ in range(2):
+        chat.add_user_message(user_message('test'))
+        asyncio.run(chat.chat(tools=[]))
+    chat.clear_messages()
+    chat.add_user_message(user_message('test'))
+    asyncio.run(chat.chat(tools=[]))
+
     assert len(fake_api.messages.calls[-1]) == 1
+
+
+def test_history_is_not_shared_with_caller(chat, user_message):
+    """init_messages / get_messages work on copies: neither side can mutate the other's list."""
+    initial = [user_message('one')]
+    chat.init_messages(initial)
+    chat.add_user_message(user_message('two'))
+    assert initial == [user_message('one')]
+
+    chat.get_messages().append(user_message('injected'))
+    assert chat.get_messages() == [user_message('one'), user_message('two')]
+
+
+def test_tool_results_go_in_one_user_message(chat):
+    """All results of one assistant turn -> a single user message with a list of blocks."""
+    results = [
+        {'type': 'tool_result', 'tool_use_id': 't1', 'content': '1'},
+        {'type': 'tool_result', 'tool_use_id': 't2', 'content': '2'},
+    ]
+    chat.add_tool_results(results)
+
+    assert chat.get_messages() == [{'role': 'user', 'content': results}]
 
 
 def test_two_chats_on_one_client_are_isolated(client, fake_api, user_message, fake_response):
@@ -91,9 +106,12 @@ def test_two_chats_on_one_client_are_isolated(client, fake_api, user_message, fa
     first_chat = Chat(adapter=client, system_prompt='system 1')
     second_chat = Chat(adapter=client, system_prompt='system 2')
 
-    asyncio.run(first_chat.chat(user_message('one')))
-    asyncio.run(second_chat.chat(user_message('two')))
-    asyncio.run(first_chat.chat(user_message('three')))
+    first_chat.add_user_message(user_message('one'))
+    asyncio.run(first_chat.chat(tools=[]))
+    second_chat.add_user_message(user_message('two'))
+    asyncio.run(second_chat.chat(tools=[]))
+    first_chat.add_user_message(user_message('three'))
+    asyncio.run(first_chat.chat(tools=[]))
 
     assert fake_api.messages.calls[0] == [user_message('one')]
     assert fake_api.messages.calls[1] == [user_message('two')]
